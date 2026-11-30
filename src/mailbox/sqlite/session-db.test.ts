@@ -55,6 +55,35 @@ describe('migrateMessagesInTable', () => {
     db.close();
   });
 
+  it('indexes status so the container poll does not scan every completed row', () => {
+    if (fs.existsSync(TEST_DIR)) fs.rmSync(TEST_DIR, { recursive: true });
+    fs.mkdirSync(TEST_DIR, { recursive: true });
+
+    // Legacy DB: the table exists but has no status index.
+    const db = new Database(DB_PATH);
+    db.exec(`
+      CREATE TABLE messages_in (
+        id TEXT PRIMARY KEY, seq INTEGER UNIQUE, kind TEXT NOT NULL, timestamp TEXT NOT NULL,
+        status TEXT DEFAULT 'pending', process_after TEXT, recurrence TEXT, tries INTEGER DEFAULT 0,
+        platform_id TEXT, channel_type TEXT, thread_id TEXT, content TEXT NOT NULL
+      );
+    `);
+    migrateMessagesInTable(db);
+    migrateMessagesInTable(db); // idempotent
+
+    // Same WHERE/ORDER BY as sqliteGetPendingMessages in container/agent-runner/src/mailbox/sqlite/operations.ts
+    // (isFirstPoll fixed to 0: EXPLAIN takes no bound parameters).
+    const plan = db
+      .prepare(
+        `EXPLAIN QUERY PLAN SELECT * FROM messages_in
+         WHERE status = 'pending' AND (process_after IS NULL OR datetime(process_after) <= datetime('now')) AND (on_wake = 0 OR 0 = 1)
+         ORDER BY seq ASC`,
+      )
+      .all() as Array<{ detail: string }>;
+    expect(plan.map((p) => p.detail).join(' ')).toContain('idx_messages_in_status_seq');
+    db.close();
+  });
+
   it('adds source_session_id on a legacy DB, leaves existing rows NULL, is idempotent', () => {
     if (fs.existsSync(TEST_DIR)) fs.rmSync(TEST_DIR, { recursive: true });
     fs.mkdirSync(TEST_DIR, { recursive: true });

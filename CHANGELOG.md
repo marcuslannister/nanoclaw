@@ -4,6 +4,7 @@ All notable changes to NanoClaw will be documented in this file.
 
 ## [Unreleased]
 
+- **The container's pending poll no longer reads every row of `inbound.db`.** Completed rows are never deleted, so the poll (`WHERE status = 'pending' ORDER BY seq`, every second, through a mount with no SQLite locks) cost more as the file grew. A new index `idx_messages_in_status_seq` on `messages_in(status, seq)` is in the schema, and `migrateMessagesInTable` adds it to existing session databases when the host opens them.
 - **Updated to upstream 2026.10.0.** The fork's changes sit on top of the release. The OneCLI gateway is pinned to exactly 1.42.0, as the release requires; this install had drifted to 1.45.0, and the downgrade is in `docs/local-install-notes.md`.
 - **An idle agent no longer restarts when the host writes `inbound.db` during its poll.** Host file locks do not reach the container through the Docker Desktop mount, so a poll could read a host write half done and fail with `database disk image is malformed`, which exited the container. All container reads of `inbound.db` now go through `readInbound()`, which retries a torn read for up to 1 s (cherry-picked from upstream #4118, replacing the local fix). `scripts/sanity-inbound-torn-read.ts` reproduces the race against the real image.
 - **A denied admin command no longer writes the container's `outbound.db`.** The router sends "Permission denied" straight through the delivery adapter, so the host is never a second writer on a file the container owns (cherry-picked from upstream #4119).

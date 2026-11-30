@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS messages_in (
   on_wake        INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_messages_in_series ON messages_in(series_id);
+CREATE INDEX IF NOT EXISTS idx_messages_in_status_seq ON messages_in(status, seq);
 
 CREATE TABLE IF NOT EXISTS delivered (
   message_out_id      TEXT PRIMARY KEY,

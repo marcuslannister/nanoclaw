@@ -309,6 +309,10 @@ export function migrateMessagesInTable(db: Database.Database): void {
     // All existing rows are normal messages, so default 0.
     db.prepare('ALTER TABLE messages_in ADD COLUMN on_wake INTEGER NOT NULL DEFAULT 0').run();
   }
+  // The container polls `WHERE status = 'pending' ORDER BY seq` every second over a mount
+  // that carries no SQLite locks. Without this index that poll scans every row ever written
+  // (completed rows are never pruned), so a big file means a big lock-free read each second.
+  db.prepare('CREATE INDEX IF NOT EXISTS idx_messages_in_status_seq ON messages_in(status, seq)').run();
 }
 
 /**
